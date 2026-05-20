@@ -1111,21 +1111,50 @@ export function submitQuiz(payload: SubmitQuizPayload): Promise<unknown> {
   });
 }
 
-/** POST /lms/submit-assignment (JSON text; use submitAssignmentFile for files) */
+/** POST /lms/submit-assignment */
 export function submitAssignment(payload: SubmitAssignmentPayload): Promise<unknown> {
-  return request('/lms/submit-assignment', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  const formData = new FormData();
+  formData.append('lessonId', payload.lessonId);
+  formData.append('userId', payload.userId);
+
+  const trimmedText = payload.text?.trim();
+  if (trimmedText) {
+    formData.append('content_text', trimmedText);
+  }
+
+  return submitAssignmentFile(formData);
 }
 
 /** POST /lms/submit-assignment with file upload (multipart/form-data) */
-export function submitAssignmentFile(formData: FormData): Promise<unknown> {
-  return request('/lms/submit-assignment', {
+export async function submitAssignmentFile(formData: FormData): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/lms/submit-assignment`, {
     method: 'POST',
-    headers: {}, // let browser set multipart boundary
+    credentials: 'include',
     body: formData,
   });
+
+  const text = await res.text().catch(() => '');
+
+  if (!res.ok) {
+    throw new Error(getApiMessage(text, res.statusText || 'Failed to submit assignment'));
+  }
+
+  const parsed = parseApiText(text);
+  const statusCode = Number(parsed?.res);
+
+  if (!Number.isNaN(statusCode) && statusCode === 0) {
+    throw new Error(getApiMessage(text, 'Failed to submit assignment'));
+  }
+
+  if (parsed?.data !== undefined) {
+    return parsed.data;
+  }
+
+  if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+    return parsed.message.trim();
+  }
+
+  return text.trim() || 'Assignment submitted successfully.';
 }
 
 /** POST /lms/complete-lesson */

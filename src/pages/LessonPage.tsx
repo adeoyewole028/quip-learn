@@ -439,12 +439,20 @@ export default function LessonPage() {
 
   async function handleAssignmentSubmit() {
     if (!id) return;
+    if (!user?.id) {
+      setError('You must be logged in to submit this assignment.');
+      return;
+    }
+
     setSubmitting(true);
     try {
+      const trimmedAssignmentText = assignmentText.trim();
       const fd = new FormData();
       fd.append('lessonId', id);
-      if (assignmentText) fd.append('text', assignmentText);
-      if (assignmentFile) fd.append('file', assignmentFile);
+      fd.append('userId', user.id);
+      if (trimmedAssignmentText) fd.append('content_text', trimmedAssignmentText);
+      if (assignmentFile) fd.append('submission_file', assignmentFile, assignmentFile.name);
+
       await submitAssignmentFile(fd);
       setLesson((currentLesson) => (currentLesson ? { ...currentLesson, completed: true } : currentLesson));
       setDone(true);

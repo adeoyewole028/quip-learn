@@ -152,6 +152,7 @@ export interface SubmitQuizPayload {
 
 export interface SubmitAssignmentPayload {
   lessonId: string;
+  userId: string;
   text?: string;
   // file uploads handled as FormData externally
 }

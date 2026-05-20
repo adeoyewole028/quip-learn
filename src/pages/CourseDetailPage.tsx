@@ -6,6 +6,16 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Progress } from '@/components/ui/progress';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useAuth } from '@/hooks/useAuth';
 import {
   ChevronLeft, CheckCircle2, PlayCircle, FileText, HelpCircle,
@@ -38,6 +48,10 @@ function normalizeModuleLessons(lessons: Lesson[]): Lesson[] {
   }
 
   return Array.from(uniqueLessons.values());
+}
+
+function isModuleComplete(lessons: Lesson[]): boolean {
+  return lessons.every((lesson) => lesson.completed);
 }
 
 function parseLiveDate(value?: string | null): Date | null {
@@ -88,13 +102,18 @@ export default function CourseDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const locationState = (location.state as {
+    course?: Course;
+    showModuleAvailabilityDialog?: boolean;
+  } | null) ?? null;
   // Course summary passed as route state from CoursesPage
-  const course = (location.state as { course?: Course } | null)?.course ?? null;
+  const course = locationState?.course ?? null;
 
   const [modules, setModules] = useState<Module[]>([]);
   const [userProgress, setUserProgress] = useState<UserProgress | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [moduleAvailabilityDialogOpen, setModuleAvailabilityDialogOpen] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -144,11 +163,34 @@ export default function CourseDetailPage() {
   const sortedModules = modulesWithProgress
     .slice()
     .sort((a, b) => Number(a.order_index) - Number(b.order_index));
+  const moduleCards = sortedModules.map((module, idx) => {
+    const moduleLessons = module.lessons
+      .slice()
+      .sort((a, b) => Number(a.order_index ?? 0) - Number(b.order_index ?? 0));
+    const previousModule = idx > 0 ? sortedModules[idx - 1] : null;
+    const previousModuleCompleted = previousModule ? isModuleComplete(previousModule.lessons) : true;
+    const moduleCompleted = moduleLessons.filter((lesson) => lesson.completed).length;
+    const moduleWeekNumber = Number(module.order_index) > 0 ? Number(module.order_index) : idx + 1;
+    const moduleLiveDateLabel = formatLiveDateLabel(module.live_date);
+    const moduleIsLive = isLiveDateReached(module.live_date);
+    const moduleIsAvailable = moduleIsLive && previousModuleCompleted;
+
+    return {
+      ...module,
+      lessons: moduleLessons,
+      moduleCompleted,
+      moduleWeekNumber,
+      moduleLiveDateLabel,
+      moduleIsLive,
+      moduleIsAvailable,
+      previousModuleCompleted,
+    };
+  });
   const selectedModuleId = new URLSearchParams(location.search).get('module');
   const requestedModule = selectedModuleId
-    ? sortedModules.find((module) => module.id === selectedModuleId) ?? null
+    ? moduleCards.find((module) => module.id === selectedModuleId) ?? null
     : null;
-  const selectedModule = requestedModule && isLiveDateReached(requestedModule.live_date)
+  const selectedModule = requestedModule?.moduleIsAvailable
     ? requestedModule
     : null;
   const trackedCourseProgress = id ? userProgress?.courseProgress[id] : undefined;
@@ -159,11 +201,7 @@ export default function CourseDetailPage() {
     trackedCourseProgress?.progressPercent ??
     (totalLessons ? Math.round((completed / totalLessons) * 100) : 0);
 
-  const selectedModuleLessons = selectedModule
-    ? selectedModule.lessons
-        .slice()
-        .sort((a, b) => Number(a.order_index ?? 0) - Number(b.order_index ?? 0))
-    : [];
+  const selectedModuleLessons = selectedModule?.lessons ?? [];
 
   function navigateWithModule(moduleId: string | null, replace = false) {
     const search = moduleId ? `?module=${encodeURIComponent(moduleId)}` : '';
@@ -172,20 +210,58 @@ export default function CourseDetailPage() {
         pathname: location.pathname,
         search,
       },
-      { replace },
+      { replace, state: locationState },
+    );
+  }
+
+  function clearModuleAvailabilityDialogState() {
+    if (!locationState?.showModuleAvailabilityDialog) return;
+
+    const nextState = { ...locationState };
+    delete nextState.showModuleAvailabilityDialog;
+
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+      },
+      {
+        replace: true,
+        state: Object.keys(nextState).length > 0 ? nextState : null,
+      },
     );
   }
 
   useEffect(() => {
-    if (!requestedModule || selectedModule) return;
+    if (!selectedModuleId) return;
+
+    if (!requestedModule) {
+      navigate(
+        {
+          pathname: location.pathname,
+          search: '',
+        },
+        { replace: true, state: locationState },
+      );
+      return;
+    }
+
+    if (selectedModule) return;
+
     navigate(
       {
         pathname: location.pathname,
         search: '',
       },
-      { replace: true },
+      {
+        replace: true,
+        state: {
+          ...locationState,
+          showModuleAvailabilityDialog: true,
+        },
+      },
     );
-  }, [location.pathname, navigate, requestedModule, selectedModule]);
+  }, [location.pathname, locationState, navigate, requestedModule, selectedModule, selectedModuleId]);
 
   if (error) {
     return (
@@ -260,36 +336,43 @@ export default function CourseDetailPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {sortedModules.map((module, idx) => {
-            const moduleLessons = module.lessons
-              .slice()
-              .sort((a, b) => Number(a.order_index ?? 0) - Number(b.order_index ?? 0));
-            const moduleCompleted = moduleLessons.filter((lesson) => lesson.completed).length;
-            const moduleWeekNumber = Number(module.order_index) > 0 ? Number(module.order_index) : idx + 1;
-            const moduleLiveDateLabel = formatLiveDateLabel(module.live_date);
-            const moduleIsLive = isLiveDateReached(module.live_date);
-            const moduleWeekLabel = moduleLiveDateLabel
-              ? `Week ${moduleWeekNumber} – ${moduleLiveDateLabel}`
-              : `Week ${moduleWeekNumber}`;
+          {moduleCards.map((module) => {
+            const moduleWeekLabel = module.moduleLiveDateLabel
+              ? `Week ${module.moduleWeekNumber} – ${module.moduleLiveDateLabel}`
+              : `Week ${module.moduleWeekNumber}`;
+            const moduleSummary = !module.moduleIsLive
+              ? `Available ${module.moduleLiveDateLabel ?? 'soon'}.`
+              : !module.previousModuleCompleted
+                ? 'Complete all lessons and assessments from the previous module to unlock this week.'
+                : `${module.lessons.length} lesson${module.lessons.length === 1 ? '' : 's'} available. Click to view lessons.`;
+            const moduleStatusLabel = module.moduleIsAvailable
+              ? `${module.moduleCompleted}/${module.lessons.length} done`
+              : module.moduleIsLive
+                ? 'Complete previous module'
+                : 'Not live yet';
 
             return (
               <button
                 key={module.id}
                 type="button"
                 onClick={() => {
-                  if (!moduleIsLive) return;
+                  if (!module.moduleIsAvailable) {
+                    setModuleAvailabilityDialogOpen(true);
+                    return;
+                  }
+
                   navigateWithModule(module.id);
                 }}
-                disabled={!moduleIsLive}
-                className="group block w-full text-left disabled:cursor-not-allowed"
+                aria-disabled={!module.moduleIsAvailable}
+                className={`group block w-full text-left ${module.moduleIsAvailable ? '' : 'cursor-not-allowed'}`}
               >
                 <Card className={`overflow-hidden border transition-all ${
-                  moduleIsLive ? 'hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg' : 'opacity-80'
+                  module.moduleIsAvailable ? 'hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg' : 'opacity-80'
                 }`}>
                   <CardContent className="px-5 py-5">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
-                        <div className={`text-xs font-semibold ${moduleIsLive ? 'text-primary' : 'text-muted-foreground'}`}>
+                        <div className={`text-xs font-semibold ${module.moduleIsAvailable ? 'text-primary' : 'text-muted-foreground'}`}>
                           {moduleWeekLabel}
                         </div>
 
@@ -298,38 +381,34 @@ export default function CourseDetailPage() {
                             <Layers3 className="h-5 w-5" />
                           </span>
                           <div className="min-w-0">
-                            <p className="text-lg font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
+                            <p className={`text-lg font-semibold tracking-tight text-foreground transition-colors ${module.moduleIsAvailable ? 'group-hover:text-primary' : ''}`}>
                               {module.title}
                             </p>
                             <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                              {moduleIsLive
-                                ? `${moduleLessons.length} lesson${moduleLessons.length === 1 ? '' : 's'} available. Click to view lessons.`
-                                : `Available ${moduleLiveDateLabel ?? 'soon'}.`}
+                              {moduleSummary}
                             </p>
                           </div>
                         </div>
                       </div>
 
                       <div className={`flex items-center gap-3 rounded-2xl border px-3 py-2 text-sm ${
-                        moduleIsLive
+                        module.moduleIsAvailable
                           ? 'bg-muted/30 text-muted-foreground'
                           : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300'
                       }`}>
-                        {moduleIsLive ? (
+                        {module.moduleIsAvailable ? (
                           <>
-                            <span>
-                              {moduleCompleted}/{moduleLessons.length} done
-                            </span>
+                            <span>{moduleStatusLabel}</span>
                             <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                           </>
                         ) : (
-                          <span>Not live yet</span>
+                          <span>{moduleStatusLabel}</span>
                         )}
                       </div>
                     </div>
 
                     <div className="mt-5 flex flex-wrap gap-2">
-                      {moduleLessons.slice(0, 3).map((lesson) => (
+                      {module.lessons.slice(0, 3).map((lesson) => (
                         <span
                           key={lesson.id}
                           className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground"
@@ -338,9 +417,9 @@ export default function CourseDetailPage() {
                           {lesson.title}
                         </span>
                       ))}
-                      {moduleLessons.length > 3 && (
+                      {module.lessons.length > 3 && (
                         <span className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium text-muted-foreground">
-                          +{moduleLessons.length - 3} more
+                          +{module.lessons.length - 3} more
                         </span>
                       )}
                     </div>
@@ -351,6 +430,32 @@ export default function CourseDetailPage() {
           })}
         </div>
       )}
+
+      <AlertDialog
+        open={moduleAvailabilityDialogOpen || locationState?.showModuleAvailabilityDialog === true}
+        onOpenChange={(open) => {
+          setModuleAvailabilityDialogOpen(open);
+
+          if (!open) {
+            clearModuleAvailabilityDialogState();
+          }
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+              <AlertCircle className="h-5 w-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>This module is not available yet.</AlertDialogTitle>
+            <AlertDialogDescription>
+              New modules unlock at the start of a new week after all lessons and assessments from the previous module have been completed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Close</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {selectedModule && (
         <div
