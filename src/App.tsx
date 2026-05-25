@@ -26,6 +26,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { useAuth } from '@/hooks/useAuth';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { ChatWithUsButton } from '@/components/ChatWithUsButton';
 import CoursesPage from '@/pages/CoursesPage';
 import CourseDetailPage from '@/pages/CourseDetailPage';
 import LessonPage from '@/pages/LessonPage';
@@ -277,88 +278,93 @@ function AppFrame({ children }: { children: ReactNode }) {
 }
 
 function AppShell() {
+  const { user } = useAuth();
+
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Navigate to="/courses" replace />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/courses"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <CoursesPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/courses/:id"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <CourseDetailPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/lessons/:id"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <LessonPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/community"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <CommunityPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/community/ask"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <AskQuestionPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/community/thread/:questionId"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <CommunityThreadPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedRoute>
-            <AppFrame>
-              <SettingsPage />
-            </AppFrame>
-          </ProtectedRoute>
-        }
-      />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <Navigate to="/courses" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/courses"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <CoursesPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/courses/:id"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <CourseDetailPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/lessons/:id"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <LessonPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/community"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <CommunityPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/community/ask"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <AskQuestionPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/community/thread/:questionId"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <CommunityThreadPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <SettingsPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+      {user ? <ChatWithUsButton /> : null}
+    </>
   );
 }
 

@@ -34,11 +34,15 @@ export function CommunityHelpButton({ className, size = 'sm' }: CommunityHelpBut
           </AlertDialogMedia>
           <AlertDialogTitle>Community help</AlertDialogTitle>
           <AlertDialogDescription>
-            Use the community to ask practical questions, compare answers from peers, and keep discussions easy to scan.
+            Use the community to ask practical questions, compare answers from peers, and keep discussions easy to
+            scan.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="space-y-2 text-sm leading-6 text-muted-foreground">
-          <p>Start with a short title, add enough detail for someone else to understand the issue, and use tags to reach the right team.</p>
+          <p>
+            Start with a short title, add enough detail for someone else to understand the issue, and use tags to
+            reach the right team.
+          </p>
           <p>Reply inside a thread when you have a concrete answer or a field-tested workaround to share.</p>
           <p>Admin and moderator accounts can approve, edit, and delete posts from inside each discussion thread.</p>
         </div>
