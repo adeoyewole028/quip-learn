@@ -219,6 +219,7 @@ export default function LessonPage() {
   const passingScore = parsePassingScore(quizContent);
   const quizAttemptsLeft = Math.max(0, maxQuizAttempts - quizAttemptCount);
   const quizAttemptsExhausted = quizAttemptsLeft <= 0;
+  const lessonIsCompleted = Boolean(lesson?.completed);
 
   if (lesson?.type === 'quiz' && lesson.content) {
     try {
@@ -250,9 +251,10 @@ export default function LessonPage() {
             : 0;
 
         const completedFromProgress = progress?.completedLessonIds.includes(nextLesson.id) ?? false;
+        const isCompleted = nextLesson.completed || completedFromProgress;
         setLesson({
           ...nextLesson,
-          completed: nextLesson.completed || completedFromProgress,
+          completed: isCompleted,
         });
         setAnswers({});
         setQuizResult(null);
@@ -261,7 +263,7 @@ export default function LessonPage() {
           ? parseMaxAttempts(nextLesson.content as QuizLessonContent | undefined)
           : 0;
         const attemptsReached = nextLesson.type === 'quiz' && normalizedAttemptCount >= nextMaxAttempts;
-        setDone(nextLesson.type === 'quiz' ? attemptsReached : nextLesson.completed || completedFromProgress);
+        setDone(nextLesson.type === 'quiz' ? attemptsReached : false);
         setQuizTimeLeftSeconds(
           nextLesson.type === 'quiz' ? parseDurationToSeconds(nextLesson.duration) : null,
         );
@@ -325,6 +327,7 @@ export default function LessonPage() {
 
   async function handleMarkComplete() {
     if (!id) return;
+    if (lessonIsCompleted) return;
     if (!user?.id) {
       setError('You must be logged in to complete this lesson.');
       return;
@@ -345,6 +348,10 @@ export default function LessonPage() {
   async function handleQuizSubmit(timedOut: boolean = false) {
     if (!id) return;
     if (!lesson || lesson.type !== 'quiz') return;
+    if (lessonIsCompleted) {
+      setError('This quiz has already been completed.');
+      return;
+    }
     if (quizAttemptsExhausted) {
       setError(`You have used all ${maxQuizAttempts} attempts for this quiz.`);
       return;
@@ -416,6 +423,7 @@ export default function LessonPage() {
 
   function handleRetryQuiz() {
     if (!lesson || lesson.type !== 'quiz') return;
+    if (lessonIsCompleted) return;
     if (quizAttemptsExhausted) return;
 
     setError(null);
@@ -439,6 +447,10 @@ export default function LessonPage() {
 
   async function handleAssignmentSubmit() {
     if (!id) return;
+    if (lessonIsCompleted) {
+      setError('This assignment has already been submitted.');
+      return;
+    }
     if (!user?.id) {
       setError('You must be logged in to submit this assignment.');
       return;
@@ -504,7 +516,7 @@ export default function LessonPage() {
                 <span className="text-xs text-muted-foreground">{lesson.duration}</span>
               )}
               {/* Show countdown for any time-based lesson */}
-              {lesson.duration && !done && (
+              {lesson.duration && !(lessonIsCompleted || done) && (
                 <span
                   className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
                     (lesson.type === 'quiz' ? quizTimeLeftSeconds : timeLeftSeconds) !== null && (lesson.type === 'quiz' ? quizTimeLeftSeconds : timeLeftSeconds)! <= 60
@@ -529,6 +541,20 @@ export default function LessonPage() {
             </div>
             <h1 className="text-2xl font-bold tracking-tight">{lesson.title}</h1>
           </div>
+
+          {lessonIsCompleted && !done && (
+            <Card className="mb-8 border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/40 dark:bg-emerald-950/20">
+              <CardContent className="flex items-start gap-3 py-4">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">Completed</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    This lesson is finished. You can keep reviewing the content, but submission actions stay locked.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {done ? (
             <div className="flex flex-col items-center gap-4 py-20 text-center">
@@ -562,9 +588,14 @@ export default function LessonPage() {
                   {quizResult.timedOut ? ' - auto-submitted when time expired.' : ' - submitted successfully.'}
                 </div>
               )}
-              {lesson.type === 'quiz' && quizResult && quizAttemptsLeft > 0 && (
+              {lesson.type === 'quiz' && quizResult && quizAttemptsLeft > 0 && !lessonIsCompleted && (
                 <Button onClick={handleRetryQuiz} className="mt-1">
                   Retry Quiz ({quizAttemptsLeft} attempt{quizAttemptsLeft === 1 ? '' : 's'} left)
+                </Button>
+              )}
+              {lessonIsCompleted && (
+                <Button variant="outline" onClick={() => setDone(false)} className="mt-1">
+                  Review lesson content
                 </Button>
               )}
               <Button variant="outline" onClick={navigateBackToCourse} className="mt-2">
@@ -626,12 +657,18 @@ export default function LessonPage() {
                 if (quizQuestions.length === 0) {
                   return <p className="text-muted-foreground text-sm">No quiz questions available.</p>;
                 }
+                  const quizFormLocked = submitting || (quizTimeLeftSeconds !== null && quizTimeLeftSeconds <= 0) || lessonIsCompleted || done;
                 return (
                   <div className="space-y-5 mb-8">
                     <p className="text-xs text-muted-foreground">
                       You can attempt this quiz up to {maxQuizAttempts} times.
                       {' '}Attempts used: {quizAttemptCount}/{maxQuizAttempts}.
                     </p>
+                      {lessonIsCompleted && (
+                        <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+                          This quiz has already been completed.
+                        </p>
+                      )}
                     {quizTimeLeftSeconds !== null && quizTimeLeftSeconds <= 0 && (
                       <p className="text-sm text-destructive">
                         Time is up. Your quiz has been submitted.
@@ -668,7 +705,7 @@ export default function LessonPage() {
                                     name={`q-${qi}`}
                                     checked={selected}
                                     onChange={() => setAnswers((prev) => ({ ...prev, [qi]: oi }))}
-                                    disabled={submitting || (quizTimeLeftSeconds !== null && quizTimeLeftSeconds <= 0)}
+                                    disabled={quizFormLocked}
                                     className="sr-only"
                                   />
                                   <span className="text-sm">{opt}</span>
@@ -684,10 +721,10 @@ export default function LessonPage() {
                         void handleQuizSubmit(false);
                       }}
                       disabled={
-                        submitting ||
+                        quizFormLocked ||
                         quizAttemptsExhausted ||
-                        (quizTimeLeftSeconds !== null && quizTimeLeftSeconds <= 0) ||
-                        quizQuestions.length !== Object.keys(answers).length
+                        quizQuestions.length !== Object.keys(answers).length ||
+                        lessonIsCompleted
                       }
                       className="w-full sm:w-auto"
                     >
@@ -712,36 +749,44 @@ export default function LessonPage() {
                       </CardContent>
                     </Card>
                   )}
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">Your response</label>
-                    <textarea
-                      className="w-full rounded-xl border bg-background p-3.5 text-sm min-h-40 focus:outline-none focus:ring-2 focus:ring-primary resize-none"
-                      placeholder="Type your response here…"
-                      value={assignmentText}
-                      onChange={(e) => setAssignmentText(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">
-                      Attach file <span className="text-muted-foreground font-normal">(optional)</span>
-                    </label>
-                    <label className="flex items-center gap-2 w-full cursor-pointer rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors">
-                      <Paperclip className="w-4 h-4 shrink-0" />
-                      <span>{assignmentFile ? assignmentFile.name : 'Click to upload a file'}</span>
-                      <input
-                        type="file"
-                        className="sr-only"
-                        onChange={(e) => setAssignmentFile(e.target.files?.[0] ?? null)}
-                      />
-                    </label>
-                  </div>
-                  <Button
-                    onClick={handleAssignmentSubmit}
-                    disabled={submitting || (!assignmentText && !assignmentFile)}
-                    className="w-full sm:w-auto"
-                  >
-                    {submitting ? 'Submitting…' : 'Submit Assignment'}
-                  </Button>
+                  {!lessonIsCompleted ? (
+                    <>
+                      <div>
+                        <label className="text-sm font-medium mb-1.5 block">Your response</label>
+                        <textarea
+                          className="w-full rounded-xl border bg-background p-3.5 text-sm min-h-40 focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                          placeholder="Type your response here…"
+                          value={assignmentText}
+                          onChange={(e) => setAssignmentText(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium mb-1.5 block">
+                          Attach file <span className="text-muted-foreground font-normal">(optional)</span>
+                        </label>
+                        <label className="flex items-center gap-2 w-full cursor-pointer rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors">
+                          <Paperclip className="w-4 h-4 shrink-0" />
+                          <span>{assignmentFile ? assignmentFile.name : 'Click to upload a file'}</span>
+                          <input
+                            type="file"
+                            className="sr-only"
+                            onChange={(e) => setAssignmentFile(e.target.files?.[0] ?? null)}
+                          />
+                        </label>
+                      </div>
+                      <Button
+                        onClick={handleAssignmentSubmit}
+                        disabled={submitting || (!assignmentText && !assignmentFile)}
+                        className="w-full sm:w-auto"
+                      >
+                        {submitting ? 'Submitting…' : 'Submit Assignment'}
+                      </Button>
+                    </>
+                  ) : (
+                    <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+                      This assignment has already been submitted.
+                    </p>
+                  )}
                 </div>
               )}
 
