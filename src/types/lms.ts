@@ -174,6 +174,16 @@ export interface UserProgress {
   completedLessonIds: string[];
 }
 
+export interface CertificateOfCompletion {
+  id: string;
+  user_id: string;
+  course_id: string;
+  completed_at: string;
+  course_title: string;
+  first_name: string;
+  last_name: string;
+}
+
 export interface ApiResponse<T> {
   data: T;
   message?: string;

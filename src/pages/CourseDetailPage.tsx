@@ -1,7 +1,13 @@
 ﻿import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { getCourse, getUserProgress } from '@/lib/api/lms';
-import type { Course, Module, Lesson, UserProgress } from '@/types/lms';
+import { getCertificatesOfCompletion, getCourse, getUserProgress } from '@/lib/api/lms';
+import type {
+  CertificateOfCompletion,
+  Course,
+  Module,
+  Lesson,
+  UserProgress,
+} from '@/types/lms';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,7 +25,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import {
   ChevronLeft, CheckCircle2, PlayCircle, FileText, HelpCircle,
-  PenLine, BookOpen, AlertCircle, ChevronRight, Layers3, X,
+  PenLine, BookOpen, AlertCircle, ChevronRight, Layers3, X, Award,
 } from 'lucide-react';
 
 const lessonTypeLabel: Record<string, string> = {
@@ -111,6 +117,7 @@ export default function CourseDetailPage() {
 
   const [modules, setModules] = useState<Module[]>([]);
   const [userProgress, setUserProgress] = useState<UserProgress | null>(null);
+  const [certificates, setCertificates] = useState<CertificateOfCompletion[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [moduleAvailabilityDialogOpen, setModuleAvailabilityDialogOpen] = useState(false);
@@ -126,15 +133,19 @@ export default function CourseDetailPage() {
       setError(null);
 
       try {
-        const [nextModules, nextProgress] = await Promise.all([
+        const [nextModules, nextProgress, nextCertificates] = await Promise.all([
           getCourse(courseId, user?.cohort ?? undefined),
           user?.id ? getUserProgress(user.id) : Promise.resolve<UserProgress | null>(null),
+          user?.id
+            ? getCertificatesOfCompletion(user.id).catch(() => [])
+            : Promise.resolve<CertificateOfCompletion[]>([]),
         ]);
 
         if (cancelled) return;
 
         setModules(nextModules);
         setUserProgress(nextProgress);
+        setCertificates(nextCertificates);
       } catch (err) {
         if (cancelled) return;
         setError((err as Error).message);
@@ -200,6 +211,7 @@ export default function CourseDetailPage() {
   const progress =
     trackedCourseProgress?.progressPercent ??
     (totalLessons ? Math.round((completed / totalLessons) * 100) : 0);
+  const certificate = certificates.find((item) => item.course_id === id);
 
   const selectedModuleLessons = selectedModule?.lessons ?? [];
 
@@ -321,6 +333,28 @@ export default function CourseDetailPage() {
           <Skeleton className="h-48 w-full rounded-2xl" />
           <Skeleton className="h-6 w-2/3" />
           <Skeleton className="h-4 w-full" />
+        </div>
+      ) : null}
+
+      {!loading && certificate ? (
+        <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="rounded-full bg-primary/10 p-2 text-primary">
+              <Award className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-semibold">Certificate of completion</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Your certificate is ready to view, download, and share for verification.
+              </p>
+            </div>
+          </div>
+          <Link
+            to={`/certificates/${encodeURIComponent(certificate.id)}?user_id=${encodeURIComponent(certificate.user_id)}`}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            View certificate
+          </Link>
         </div>
       ) : null}
 

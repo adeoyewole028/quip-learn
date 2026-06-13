@@ -15,6 +15,7 @@ import type {
   CompleteLessonPayload,
   UserProgress,
   UserCourseProgress,
+  CertificateOfCompletion,
 } from '@/types/lms';
 import type { CommunityAnswer, CommunityQuestionSummary, CommunityThreadDetail } from '@/lib/community';
 
@@ -1193,4 +1194,53 @@ export async function completeLesson(payload: CompleteLessonPayload): Promise<st
   }
 
   return text.trim() || 'Lesson completed successfully.';
+}
+
+/** GET /lms/get_certification_of_completion?user_id={userId} */
+export async function getCertificatesOfCompletion(
+  userId: string,
+): Promise<CertificateOfCompletion[]> {
+  const params = new URLSearchParams({ user_id: userId });
+  const res = await fetch(
+    `${BASE_URL}/lms/get_certification_of_completion?${params.toString()}`,
+    { credentials: 'include' },
+  );
+  const text = await res.text().catch(() => '');
+
+  if (!res.ok) {
+    throw new Error(getApiMessage(text, res.statusText || 'Failed to load certificates'));
+  }
+
+  const parsed = parseApiText(text);
+  const statusCode = Number(parsed?.res);
+
+  if (!Number.isNaN(statusCode) && statusCode === 0) {
+    throw new Error(getApiMessage(text, 'Failed to load certificates'));
+  }
+
+  if (!Array.isArray(parsed?.data)) return [];
+
+  return parsed.data.flatMap((value): CertificateOfCompletion[] => {
+    if (!isJsonRecord(value)) return [];
+
+    const id = toIdentifier(value.id);
+    const userIdValue = toIdentifier(value.user_id);
+    const courseId = toIdentifier(value.course_id);
+    const completedAt = toTrimmedString(value.completed_at);
+    const courseTitle = toTrimmedString(value.course_title);
+    const firstName = toTrimmedString(value.first_name);
+    const lastName = toTrimmedString(value.last_name);
+
+    if (!id || !userIdValue || !courseId || !completedAt || !courseTitle) return [];
+
+    return [{
+      id: String(id),
+      user_id: String(userIdValue),
+      course_id: String(courseId),
+      completed_at: completedAt,
+      course_title: courseTitle,
+      first_name: firstName ?? '',
+      last_name: lastName ?? '',
+    }];
+  });
 }

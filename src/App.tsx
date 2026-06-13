@@ -35,6 +35,7 @@ import CommunityPage from '@/pages/CommunityPage';
 import AskQuestionPage from '@/pages/AskQuestionPage';
 import CommunityThreadPage from '@/pages/CommunityThreadPage';
 import SettingsPage from '@/pages/SettingsPage';
+import CertificatePage from '@/pages/CertificatePage';
 
 interface NavItem {
   label: string;
@@ -284,6 +285,7 @@ function AppShell() {
     <>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/certificates/:certificateId" element={<CertificatePage />} />
         <Route
           path="/"
           element={
