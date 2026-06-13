@@ -16,6 +16,7 @@ import type {
   UserProgress,
   UserCourseProgress,
   CertificateOfCompletion,
+  JobOpportunity,
 } from '@/types/lms';
 import type { CommunityAnswer, CommunityQuestionSummary, CommunityThreadDetail } from '@/lib/community';
 
@@ -1241,6 +1242,50 @@ export async function getCertificatesOfCompletion(
       course_title: courseTitle,
       first_name: firstName ?? '',
       last_name: lastName ?? '',
+    }];
+  });
+}
+
+/** GET /lms/get_job_opportunities */
+export async function getJobOpportunities(): Promise<JobOpportunity[]> {
+  const res = await fetch(`${BASE_URL}/lms/get_job_opportunities`, {
+    credentials: 'include',
+  });
+  const text = await res.text().catch(() => '');
+
+  if (!res.ok) {
+    throw new Error(getApiMessage(text, res.statusText || 'Failed to load job opportunities'));
+  }
+
+  const parsed = parseApiText(text);
+  const statusCode = Number(parsed?.res);
+
+  if (!Number.isNaN(statusCode) && statusCode === 0) {
+    throw new Error(getApiMessage(text, 'Failed to load job opportunities'));
+  }
+
+  if (!Array.isArray(parsed?.data)) return [];
+
+  return parsed.data.flatMap((value): JobOpportunity[] => {
+    if (!isJsonRecord(value)) return [];
+
+    const id = toIdentifier(value.id);
+    const title = toTrimmedString(value.title);
+    const company = toTrimmedString(value.company);
+    const applicationLink = toTrimmedString(value.application_link);
+
+    if (!id || !title || !company || !applicationLink) return [];
+
+    return [{
+      id: String(id),
+      title,
+      company,
+      location: toTrimmedString(value.location) ?? '',
+      country: toTrimmedString(value.country) ?? '',
+      job_type: toTrimmedString(value.job_type) ?? '',
+      description: toTrimmedString(value.description) ?? '',
+      application_link: applicationLink,
+      created_at: toTrimmedString(value.created_at) ?? '',
     }];
   });
 }

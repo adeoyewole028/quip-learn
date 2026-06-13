@@ -9,6 +9,8 @@ import {
   MessagesSquare,
   Settings,
   ArrowUpRight,
+  FileUser,
+  BriefcaseBusiness,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,6 +38,9 @@ import AskQuestionPage from '@/pages/AskQuestionPage';
 import CommunityThreadPage from '@/pages/CommunityThreadPage';
 import SettingsPage from '@/pages/SettingsPage';
 import CertificatePage from '@/pages/CertificatePage';
+import CvBuilderPage from '@/pages/CvBuilderPage';
+import CvPreviewPage from '@/pages/CvPreviewPage';
+import JobBoardPage from '@/pages/JobBoardPage';
 
 interface NavItem {
   label: string;
@@ -52,6 +57,20 @@ const navItems: NavItem[] = [
     description: 'Courses, modules, and lessons',
     icon: BookOpen,
     matches: (pathname) => pathname.startsWith('/courses') || pathname.startsWith('/lessons'),
+  },
+  {
+    label: 'CV Builder',
+    to: '/cv-builder',
+    description: 'Create and download your CV',
+    icon: FileUser,
+    matches: (pathname) => pathname.startsWith('/cv-builder'),
+  },
+  {
+    label: 'Job Board',
+    to: '/jobs',
+    description: 'Explore career opportunities',
+    icon: BriefcaseBusiness,
+    matches: (pathname) => pathname.startsWith('/jobs'),
   },
   {
     label: 'Community',
@@ -320,6 +339,36 @@ function AppShell() {
             <ProtectedRoute>
               <AppFrame>
                 <LessonPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/cv-builder/preview"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <CvPreviewPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/cv-builder"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <CvBuilderPage />
+              </AppFrame>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/jobs"
+          element={
+            <ProtectedRoute>
+              <AppFrame>
+                <JobBoardPage />
               </AppFrame>
             </ProtectedRoute>
           }

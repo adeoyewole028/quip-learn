@@ -212,6 +212,7 @@ export default function CourseDetailPage() {
     trackedCourseProgress?.progressPercent ??
     (totalLessons ? Math.round((completed / totalLessons) * 100) : 0);
   const certificate = certificates.find((item) => item.course_id === id);
+  const courseIsComplete = totalLessons > 0 && completed >= totalLessons;
 
   const selectedModuleLessons = selectedModule?.lessons ?? [];
 
@@ -336,7 +337,7 @@ export default function CourseDetailPage() {
         </div>
       ) : null}
 
-      {!loading && certificate ? (
+      {!loading && courseIsComplete && certificate ? (
         <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="rounded-full bg-primary/10 p-2 text-primary">

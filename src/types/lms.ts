@@ -184,6 +184,18 @@ export interface CertificateOfCompletion {
   last_name: string;
 }
 
+export interface JobOpportunity {
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  country: string;
+  job_type: string;
+  description: string;
+  application_link: string;
+  created_at: string;
+}
+
 export interface ApiResponse<T> {
   data: T;
   message?: string;
