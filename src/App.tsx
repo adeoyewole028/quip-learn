@@ -1,4 +1,4 @@
-﻿import { type ReactNode } from 'react';
+﻿import { useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import {
   Moon,
@@ -41,6 +41,8 @@ import CertificatePage from '@/pages/CertificatePage';
 import CvBuilderPage from '@/pages/CvBuilderPage';
 import CvPreviewPage from '@/pages/CvPreviewPage';
 import JobBoardPage from '@/pages/JobBoardPage';
+import { getCertificatesOfCompletion, getUserProgress } from '@/lib/api/lms';
+import type { UserProgress } from '@/types/lms';
 
 interface NavItem {
   label: string;
@@ -48,6 +50,7 @@ interface NavItem {
   description: string;
   icon: typeof BookOpen;
   matches: (pathname: string) => boolean;
+  requiresCompletedCourse?: boolean;
 }
 
 const navItems: NavItem[] = [
@@ -71,6 +74,7 @@ const navItems: NavItem[] = [
     description: 'Explore career opportunities',
     icon: BriefcaseBusiness,
     matches: (pathname) => pathname.startsWith('/jobs'),
+    requiresCompletedCourse: true,
   },
   {
     label: 'Community',
@@ -88,12 +92,33 @@ const navItems: NavItem[] = [
   },
 ];
 
-function AppFrame({ children }: { children: ReactNode }) {
+function hasCompletedCourse(progress: UserProgress): boolean {
+  return Object.values(progress.courseProgress).some((course) => {
+    if ((course.progressPercent ?? 0) >= 100) return true;
+
+    return (
+      (course.totalLessons ?? 0) > 0 &&
+      (course.completedLessons ?? 0) >= (course.totalLessons ?? 0)
+    );
+  });
+}
+
+function AppFrame({
+  children,
+  completedCourseEligible,
+}: {
+  children: ReactNode;
+  completedCourseEligible: boolean;
+}) {
   const location = useLocation();
   const { theme, toggle } = useTheme();
   const { user, logout } = useAuth();
 
-  const activeItem = navItems.find((item) => item.matches(location.pathname)) ?? navItems[0];
+  const availableNavItems = navItems.filter(
+    (item) => !item.requiresCompletedCourse || completedCourseEligible,
+  );
+  const activeItem =
+    availableNavItems.find((item) => item.matches(location.pathname)) ?? availableNavItems[0];
   const firstName = user?.first_name?.trim() || user?.name?.split(' ')[0] || 'Learner';
 
   return (
@@ -123,7 +148,7 @@ function AppFrame({ children }: { children: ReactNode }) {
             Workspace
           </div>
           <div className="space-y-1.5">
-            {navItems.map((item) => {
+            {availableNavItems.map((item) => {
               const Icon = item.icon;
               const active = item.matches(location.pathname);
 
@@ -261,7 +286,7 @@ function AppFrame({ children }: { children: ReactNode }) {
 
           <div className="border-t px-4 py-3 lg:hidden sm:px-6">
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {navItems.map((item) => {
+              {availableNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = item.matches(location.pathname);
 
@@ -299,6 +324,45 @@ function AppFrame({ children }: { children: ReactNode }) {
 
 function AppShell() {
   const { user } = useAuth();
+  const location = useLocation();
+  const [completedCourseEligible, setCompletedCourseEligible] = useState(false);
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadEligibility() {
+      if (!user?.id) {
+        setCompletedCourseEligible(false);
+        setEligibilityLoading(false);
+        return;
+      }
+
+      setEligibilityLoading(true);
+
+      try {
+        const [certificatesResult, progressResult] = await Promise.allSettled([
+          getCertificatesOfCompletion(user.id),
+          getUserProgress(user.id),
+        ]);
+        const hasCertificate =
+          certificatesResult.status === 'fulfilled' && certificatesResult.value.length > 0;
+        const progressShowsCompletion =
+          progressResult.status === 'fulfilled' && hasCompletedCourse(progressResult.value);
+
+        if (!cancelled) {
+          setCompletedCourseEligible(hasCertificate || progressShowsCompletion);
+        }
+      } finally {
+        if (!cancelled) setEligibilityLoading(false);
+      }
+    }
+
+    void loadEligibility();
+    return () => {
+      cancelled = true;
+    };
+  }, [location.pathname, user?.id]);
 
   return (
     <>
@@ -317,7 +381,7 @@ function AppShell() {
           path="/courses"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <CoursesPage />
               </AppFrame>
             </ProtectedRoute>
@@ -327,7 +391,7 @@ function AppShell() {
           path="/courses/:id"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <CourseDetailPage />
               </AppFrame>
             </ProtectedRoute>
@@ -337,7 +401,7 @@ function AppShell() {
           path="/lessons/:id"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <LessonPage />
               </AppFrame>
             </ProtectedRoute>
@@ -347,7 +411,7 @@ function AppShell() {
           path="/cv-builder/preview"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <CvPreviewPage />
               </AppFrame>
             </ProtectedRoute>
@@ -357,7 +421,7 @@ function AppShell() {
           path="/cv-builder"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <CvBuilderPage />
               </AppFrame>
             </ProtectedRoute>
@@ -367,8 +431,11 @@ function AppShell() {
           path="/jobs"
           element={
             <ProtectedRoute>
-              <AppFrame>
-                <JobBoardPage />
+              <AppFrame completedCourseEligible={completedCourseEligible}>
+                <JobBoardPage
+                  eligible={completedCourseEligible}
+                  eligibilityLoading={eligibilityLoading}
+                />
               </AppFrame>
             </ProtectedRoute>
           }
@@ -377,7 +444,7 @@ function AppShell() {
           path="/community"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <CommunityPage />
               </AppFrame>
             </ProtectedRoute>
@@ -387,7 +454,7 @@ function AppShell() {
           path="/community/ask"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <AskQuestionPage />
               </AppFrame>
             </ProtectedRoute>
@@ -397,7 +464,7 @@ function AppShell() {
           path="/community/thread/:questionId"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <CommunityThreadPage />
               </AppFrame>
             </ProtectedRoute>
@@ -407,7 +474,7 @@ function AppShell() {
           path="/settings"
           element={
             <ProtectedRoute>
-              <AppFrame>
+              <AppFrame completedCourseEligible={completedCourseEligible}>
                 <SettingsPage />
               </AppFrame>
             </ProtectedRoute>

@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P5 H4 E5 S5 R5 V4 */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -8,47 +8,64 @@ import {
   CalendarDays,
   MapPin,
   Search,
-} from 'lucide-react';
-import { getJobOpportunities } from '@/lib/api/lms';
-import type { JobOpportunity } from '@/types/lms';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
+  LockKeyhole,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { getJobOpportunities } from "@/lib/api/lms";
+import type { JobOpportunity } from "@/types/lms";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function formatPostedDate(value: string): string {
-  if (!value) return 'Recently posted';
+  if (!value) return "Recently posted";
 
-  const parsed = new Date(value.replace(' ', 'T'));
-  if (Number.isNaN(parsed.getTime())) return 'Recently posted';
+  const parsed = new Date(value.replace(" ", "T"));
+  if (Number.isNaN(parsed.getTime())) return "Recently posted";
 
-  return `Posted ${parsed.toLocaleDateString('en-US', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
+  return `Posted ${parsed.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   })}`;
 }
 
 function getJobLocation(job: JobOpportunity): string {
-  return [job.location, job.country].filter(Boolean).join(', ') || 'Location not specified';
+  return (
+    [job.location, job.country].filter(Boolean).join(", ") ||
+    "Location not specified"
+  );
 }
 
 function isSafeApplicationLink(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:';
+    return url.protocol === "https:" || url.protocol === "http:";
   } catch {
     return false;
   }
 }
 
-export default function JobBoardPage() {
+interface JobBoardPageProps {
+  eligible: boolean;
+  eligibilityLoading: boolean;
+}
+
+export default function JobBoardPage({
+  eligible,
+  eligibilityLoading,
+}: JobBoardPageProps) {
   const [jobs, setJobs] = useState<JobOpportunity[]>([]);
-  const [query, setQuery] = useState('');
-  const [jobType, setJobType] = useState('All types');
+  const [query, setQuery] = useState("");
+  const [jobType, setJobType] = useState("All types");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (eligibilityLoading || !eligible) {
+      return;
+    }
+
     let cancelled = false;
 
     async function loadJobs() {
@@ -57,22 +74,32 @@ export default function JobBoardPage() {
 
       try {
         const nextJobs = await getJobOpportunities();
-        if (!cancelled) setJobs(nextJobs);
+        if (!cancelled) {
+          setJobs(nextJobs);
+        }
       } catch (err) {
-        if (!cancelled) setError((err as Error).message);
+        if (!cancelled) {
+          setError((err as Error).message);
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     void loadJobs();
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [eligibilityLoading, eligible]);
 
   const jobTypes = useMemo(
-    () => ['All types', ...Array.from(new Set(jobs.map((job) => job.job_type).filter(Boolean)))],
+    () => [
+      "All types",
+      ...Array.from(new Set(jobs.map((job) => job.job_type).filter(Boolean))),
+    ],
     [jobs],
   );
 
@@ -80,7 +107,7 @@ export default function JobBoardPage() {
     const normalizedQuery = query.trim().toLowerCase();
 
     return jobs.filter((job) => {
-      const matchesType = jobType === 'All types' || job.job_type === jobType;
+      const matchesType = jobType === "All types" || job.job_type === jobType;
       const searchableText = [
         job.title,
         job.company,
@@ -88,12 +115,51 @@ export default function JobBoardPage() {
         job.country,
         job.description,
       ]
-        .join(' ')
+        .join(" ")
         .toLowerCase();
 
-      return matchesType && (!normalizedQuery || searchableText.includes(normalizedQuery));
+      return (
+        matchesType &&
+        (!normalizedQuery || searchableText.includes(normalizedQuery))
+      );
     });
   }, [jobType, jobs, query]);
+
+  if (eligibilityLoading) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="mt-4 h-5 w-full max-w-xl" />
+        <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!eligible) {
+    return (
+      <div className="mx-auto flex min-h-[70vh] max-w-xl flex-col items-center justify-center px-4 py-12 text-center sm:px-6">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <LockKeyhole className="h-7 w-7" />
+        </div>
+        <h1 className="mt-5 text-2xl font-bold tracking-tight">
+          Complete a course to unlock jobs
+        </h1>
+        <p className="mt-3 text-muted-foreground">
+          The Job Board becomes available after you complete at least one course
+          and earn access to its certificate of completion.
+        </p>
+        <Link
+          to="/courses"
+          className="mt-6 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Continue learning
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -103,15 +169,20 @@ export default function JobBoardPage() {
             <BriefcaseBusiness className="h-3.5 w-3.5" />
             Career opportunities
           </span>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">Job Board</h1>
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
+            Job Board
+          </h1>
           <p className="mt-3 max-w-2xl text-muted-foreground">
-            Discover roles from healthcare organisations and employers looking for skilled professionals.
+            Discover roles from healthcare organisations and employers looking
+            for skilled professionals.
           </p>
         </div>
 
         <div className="rounded-2xl border bg-card p-4 shadow-sm">
           <p className="text-sm font-medium">Available opportunities</p>
-          <p className="mt-1 text-3xl font-bold text-primary">{loading ? '—' : jobs.length}</p>
+          <p className="mt-1 text-3xl font-bold text-primary">
+            {loading ? "—" : jobs.length}
+          </p>
         </div>
       </header>
 
@@ -162,11 +233,15 @@ export default function JobBoardPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-background shadow-sm">
             <BriefcaseBusiness className="h-6 w-6 text-primary" />
           </div>
-          <p className="font-semibold">{jobs.length ? 'No matching jobs found' : 'No opportunities available yet'}</p>
+          <p className="font-semibold">
+            {jobs.length
+              ? "No matching jobs found"
+              : "No opportunities available yet"}
+          </p>
           <p className="max-w-md text-sm text-muted-foreground">
             {jobs.length
-              ? 'Try a different keyword or job type.'
-              : 'Check back soon for newly published opportunities.'}
+              ? "Try a different keyword or job type."
+              : "Check back soon for newly published opportunities."}
           </p>
         </div>
       ) : (
@@ -178,13 +253,17 @@ export default function JobBoardPage() {
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h2 className="text-xl font-bold tracking-tight">{job.title}</h2>
+                  <h2 className="text-xl font-bold tracking-tight">
+                    {job.title}
+                  </h2>
                   <p className="mt-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
                     <Building2 className="h-4 w-4 shrink-0" />
                     {job.company}
                   </p>
                 </div>
-                {job.job_type ? <Badge variant="secondary">{job.job_type}</Badge> : null}
+                {job.job_type ? (
+                  <Badge variant="secondary">{job.job_type}</Badge>
+                ) : null}
               </div>
 
               <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
@@ -199,7 +278,8 @@ export default function JobBoardPage() {
               </div>
 
               <p className="mt-5 flex-1 whitespace-pre-line text-sm leading-6 text-muted-foreground">
-                {job.description || 'Open this opportunity to view the full role details and application requirements.'}
+                {job.description ||
+                  "Open this opportunity to view the full role details and application requirements."}
               </p>
 
               {isSafeApplicationLink(job.application_link) ? (
@@ -213,7 +293,9 @@ export default function JobBoardPage() {
                   <ArrowUpRight className="h-4 w-4" />
                 </a>
               ) : (
-                <p className="mt-6 text-sm text-destructive">Application link unavailable.</p>
+                <p className="mt-6 text-sm text-destructive">
+                  Application link unavailable.
+                </p>
               )}
             </article>
           ))}
